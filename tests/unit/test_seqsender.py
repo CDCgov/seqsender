@@ -127,6 +127,10 @@ def seqsender_module(monkeypatch: pytest.MonkeyPatch):
     def get_submission_type(test):
         return "TEST" if test else "PRODUCTION"
 
+    def process_publication_information(config_dict, argparse_publication_info):
+        return dict(argparse_publication_info)
+
+    tools.process_publication_information = process_publication_information
     tools.get_config = get_config
     tools.get_metadata = get_metadata
     tools.process_fasta_samples = process_fasta_samples
@@ -195,6 +199,20 @@ def seqsender_module(monkeypatch: pytest.MonkeyPatch):
     module._test_calls = calls
     return module
 
+def make_publication_info(**overrides):
+    publication_info = {
+        "Project_Title": None,
+        "Publication_Title": None,
+        "Publication_Status": None,
+        "Journal_Title": None,
+        "Publication_Year": None,
+        "Publication_Volume": None,
+        "Publication_Issue": None,
+        "Publication_Pages": None,
+        "Publication_PubMed_ID": None,
+    }
+    publication_info.update(overrides)
+    return publication_info
 
 def called(module, name: str):
     return [kwargs for call_name, kwargs in module._test_calls if call_name == name]
@@ -222,8 +240,7 @@ def test_prep__biosample_and_sra_creates_expected_submissions(seqsender_module, 
         fasta_file=None,
         gff_file=None,
         table2asn=False,
-        publication_title=None,
-        publication_status=None,
+        argparse_publication_info=make_publication_info(),
         decrypt_key="test-key",
     )
 
@@ -243,8 +260,7 @@ def test_prep__sra_without_biosample_warns(seqsender_module, tmp_path, capsys):
         fasta_file=None,
         gff_file=None,
         table2asn=False,
-        publication_title=None,
-        publication_status=None,
+        argparse_publication_info=make_publication_info(),
         decrypt_key="test-key",
     )
     assert "SRA requires a BioSample submission" in capsys.readouterr().out
@@ -262,8 +278,7 @@ def test_prep_requires_fasta_for_genbank(seqsender_module, tmp_path, database):
             fasta_file=None,
             gff_file=None,
             table2asn=False,
-            publication_title=None,
-            publication_status=None,
+            argparse_publication_info=make_publication_info(),
             decrypt_key="test-key",
         )
 
@@ -278,8 +293,9 @@ def test_prep__genbank_processes_fasta_and_routes_handlers(seqsender_module, tmp
         fasta_file=str(tmp_path / "seqs.fasta"),
         gff_file=str(tmp_path / "ann.gff"),
         table2asn=True,
-        publication_title="Title",
-        publication_status="Published",
+        argparse_publication_info=make_publication_info(
+            Publication_Title="Title", Publication_Status="Published",
+        ),
         decrypt_key="test-key",
     )
 
@@ -300,8 +316,7 @@ def test_prep__relative_file_names_are_resolved_under_submission_folder(seqsende
         fasta_file=None,
         gff_file=None,
         table2asn=False,
-        publication_title=None,
-        publication_status=None,
+        argparse_publication_info=make_publication_info(),
         decrypt_key="test-key",
     )
     validate_file_calls = called(seqsender_module, "file_handler.validate_file")
@@ -320,8 +335,7 @@ def test_prep__invalid_database_exits(seqsender_module, tmp_path):
             fasta_file=None,
             gff_file=None,
             table2asn=False,
-            publication_title=None,
-            publication_status=None,
+            argparse_publication_info=make_publication_info(),
             decrypt_key="test-key",
         )
 
@@ -346,8 +360,7 @@ def test_submit__biosample_and_sra_submit_to_ncbi_and_log(seqsender_module, tmp_
         metadata_file="metadata.csv",
         fasta_file=None,
         gff_file=None,
-        publication_title=None,
-        publication_status=None,
+        argparse_publication_info=make_publication_info(),
         test=True,
         decrypt_key="test-key",
     )
@@ -373,8 +386,7 @@ def test_submit__genbank_ftp(seqsender_module, tmp_path, monkeypatch):
         metadata_file="metadata.csv",
         fasta_file="seqs.fasta",
         gff_file=None,
-        publication_title=None,
-        publication_status=None,
+        argparse_publication_info=make_publication_info(),
         decrypt_key="test-key",
     )
     ncbi_calls = called(seqsender_module, "ncbi_handler.submit_ncbi")
@@ -400,8 +412,7 @@ def test_submit__genbank_table2asn_forced_by_flag(seqsender_module, tmp_path, mo
         metadata_file="metadata.csv",
         fasta_file="seqs.fasta",
         gff_file=None,
-        publication_title=None,
-        publication_status=None,
+        argparse_publication_info=make_publication_info(),
         table2asn=True,
         decrypt_key="test-key",
     )
@@ -427,8 +438,7 @@ def test_submit__genbank_table2asn_for_non_ftp_organism(seqsender_module, tmp_pa
         metadata_file="metadata.csv",
         fasta_file="seqs.fasta",
         gff_file=None,
-        publication_title=None,
-        publication_status=None,
+        argparse_publication_info=make_publication_info(),
         decrypt_key="test-key",
     )
     assert len(called(seqsender_module, "ncbi_handler.email_table2asn")) == 1
@@ -452,8 +462,7 @@ def test_submit__genbank_waits_when_linked_to_ncbi_first(seqsender_module, tmp_p
         metadata_file="metadata.csv",
         fasta_file="seqs.fasta",
         gff_file=None,
-        publication_title=None,
-        publication_status=None,
+        argparse_publication_info=make_publication_info(),
         decrypt_key="test-key",
     )
     assert len(called(seqsender_module, "ncbi_handler.submit_ncbi")) == 1  # only BioSample now
@@ -479,8 +488,7 @@ def test_submit__invalid_database_exits(seqsender_module, tmp_path, monkeypatch)
             metadata_file="metadata.csv",
             fasta_file=None,
             gff_file=None,
-            publication_title=None,
-            publication_status=None,
+            argparse_publication_info=make_publication_info(),
             decrypt_key="test-key",
         )
 
@@ -531,6 +539,13 @@ def test_main__dispatches_prep(seqsender_module, tmp_path, monkeypatch):
         skip_validation=False,
         publication_title=None,
         publication_status=None,
+        project_title=None,
+        journal_title=None,
+        publication_year=None,
+        publication_volume=None,
+        publication_issue=None,
+        publication_pages=None,
+        publication_pubmed_id=None,
     )
     run_main_with_args(seqsender_module, monkeypatch, args)
     seqsender_module.main()
@@ -561,6 +576,13 @@ def test_main__dispatches_submit(seqsender_module, tmp_path, monkeypatch):
         skip_validation=True,
         publication_title=None,
         publication_status=None,
+        project_title=None,
+        journal_title=None,
+        publication_year=None,
+        publication_volume=None,
+        publication_issue=None,
+        publication_pages=None,
+        publication_pubmed_id=None,
         key="test-key",
     )
     run_main_with_args(seqsender_module, monkeypatch, args)

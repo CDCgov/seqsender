@@ -11,7 +11,7 @@ import os
 PROG_DIR: str = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 # SeqSender version
-VERSION: str = "1.5.2 (Beta)"
+VERSION: str = "1.5.3 (Beta)"
 
 # Organism options with unique submission options
 ORGANISM_CHOICES: list[str] = ["FLU", "COV", "OTHER"]
@@ -60,6 +60,9 @@ GENBANK_REGEX_SRC = "^gb-sample_name$|^src-|^bioproject$|^organism$|^collection_
 
 # GenBank comment file metadata regex
 GENBANK_REGEX_CMT = "^gb-sample_name$|^cmt-"
+
+# GenBank publication status with unstructured and structured form for submission
+GENBANK_PUBLICATION_STATUSES_NORMALIZED = {"unpublished": "Unpublished","in-press": "In-press", "published": "Published"}
 
 # Deprecated GenBank columns not allowed to be used
 GENBANK_DEPRECATED_COLUMNS: list[str] = ["src-Authority", "src-Biotype", "src-Biovar", "src-Chemovar", "src-Forma", "src-Forma_specialis", "src-Identified_by", "src-Pathovar", "src-Pop_variant", "src-Serogroup", "src-Subclone", "src-Subtype", "src-Substrain", "src-Type"]

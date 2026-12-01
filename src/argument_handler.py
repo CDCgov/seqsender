@@ -5,7 +5,23 @@
 ################################################################################
 
 import argparse
+from datetime import datetime
 from src.settings import ORGANISM_CHOICES
+
+
+def valid_year(year: str) -> int:
+    if not year.isdigit() or len(year) != 4:
+        raise argparse.ArgumentTypeError("Error: Year must use YYYY format.")
+    try:
+        return datetime.strptime(year, "%Y").year
+    except ValueError:
+        raise argparse.ArgumentTypeError("Error: Invalid year.")
+
+def valid_pubmed_ID(pubmed_ID: str) -> str:
+    pubmed_ID = pubmed_ID.strip()
+    if not pubmed_ID or not pubmed_ID.isascii() or not pubmed_ID.isdigit():
+        raise argparse.ArgumentTypeError("Error: PubMed ID must contain only numeric values.")
+    return pubmed_ID
 
 def args_parser():
 	"""
@@ -69,7 +85,7 @@ def args_parser():
 	multiple_decryption_key_parser.add_argument("--key",
 		help="Key provided to access credentials stored in config file. Multiple keys may be provided if multiple config files are being checked.",
 		nargs='+',
-		required=True)
+		required=False)
 	encrypt_config_file_parser.add_argument("--config_file",
 		help="Config file to be used in the creation/submission of your samples. Input full file path.",
 		required=True)
@@ -96,6 +112,9 @@ def args_parser():
 		action="store_const",
 		default=False,
 		const=True)
+	publication_parser.add_argument("--project_title",
+		help="Project title associated with sample submission. For GenBank only, overwrites value given via config file. Is overwritten by 'publication_title' if provided via config file or cmd line input.",
+		default=None)
 	publication_parser.add_argument("--publication_title",
 		help="Publication Title associated with sample submission. For GenBank only, overwrites value given via config file.",
 		default=None)
@@ -103,6 +122,26 @@ def args_parser():
 		help="Status of publication associated with sample submission. For GenBank only, overwrites value given via config file.",
 		default=None,
 		choices=["Unpublished", "In-press", "Published"])
+	publication_parser.add_argument("--journal_title",
+		help="Journal Title associated with publication submission. For GenBank only, overwrites value given via config file.",
+		default=None)
+	publication_parser.add_argument("--publication_year",
+		help="Year publication published or will be published. Required for when Publication Status is 'In-press' or 'Published'. For GenBank only, overwrites value given via config file.",
+		default=None,
+		type=valid_year)
+	publication_parser.add_argument("--publication_volume",
+		help="Publication volume number. For GenBank only, overwrites value given via config file.",
+		default=None)
+	publication_parser.add_argument("--publication_issue",
+		help="Publication issue number. For GenBank only, overwrites value given via config file.",
+		default=None)
+	publication_parser.add_argument("--publication_pages",
+		help="Publication pages in format of starting and ending page number separated by hyphen without spaces, i.e. '10-15', '11'. For GenBank only, overwrites value given via config file.",
+		default=None)
+	publication_parser.add_argument("--publication_pubmed_id",
+		help="Publication PubMed ID. For GenBank only, overwrites value given via config file. If PubMed ID is provided, publication 'Year', 'Volume', 'Issue', 'Pages From' 'Pages To' will be overrided and retrieved from PubMed.",
+		default=None,
+        type=valid_pubmed_ID)
 
 	# Create the submodule commands
 	subparser_modules = parser.add_subparsers(dest="command")

@@ -1,5 +1,6 @@
 column_name,required_column,description
 organism,Required,The most descriptive organism name for the samples.
 authors,Required,"Citing authors. List of <b>Last, First Middle, suffix</b> separated by a semicolon "";"" E.g.: ""Baker, Howard Henry, Jr.; Powell, Earl Alexander, III.;"""
+pub_authors,Optional,"Citing authors if separate authors are required for publication. Remove column if not needed. List of <b>Last, First Middle, suffix</b> separated by a semicolon "";"" E.g.: ""Baker, Howard Henry, Jr.; Powell, Earl Alexander, III.;"""
 collection_date,Required,"Collection date for sample. Must be in a valid format based on ISO 8601: ""YYYY-MM-DD"", ""YYYY-MM"", or ""YYYY"". Time is not supported."
 bioproject,Optional,NCBI BioProject ID.

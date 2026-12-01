@@ -76,6 +76,7 @@ def update_submission_status_csv(submission_dir: str, update_database: str, upda
 	# Check if there are updates to be made
 	if update_df.empty:
 		print(f"Error: Unable to update 'submission_status.csv' for '{update_database}' at '{submission_dir}'. The log file may be empty.", file=sys.stderr)
+		return
 	# Pop off directory if inside database directory
 	if os.path.split(submission_dir)[-1] in ["BIOSAMPLE", "SRA", "GENBANK"]:
 		submission_dir = os.path.dirname(submission_dir)

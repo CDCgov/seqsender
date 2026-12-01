@@ -10,6 +10,7 @@ import pandera
 from pandera import Check
 from datetime import datetime, timedelta
 from cerberus import Validator
+from copy import deepcopy
 import re
 from getpass import getpass
 from cryptography.fernet import Fernet, InvalidToken
@@ -17,7 +18,55 @@ from cryptography.fernet import Fernet, InvalidToken
 import src.file_handler as file_handler
 import src.ncbi_handler as ncbi_handler
 from config.seqsender.seqsender_schema import schema as seqsender_schema
-from src.settings import PROG_DIR, SCHEMA_EXCLUSIONS, BIOSAMPLE_REGEX, SRA_REGEX, GENBANK_REGEX, GENBANK_REGEX_CMT, GENBANK_REGEX_SRC, GENBANK_DEPRECATED_COLUMNS
+from src.settings import PROG_DIR, SCHEMA_EXCLUSIONS, BIOSAMPLE_REGEX, SRA_REGEX, GENBANK_REGEX, GENBANK_REGEX_CMT, GENBANK_REGEX_SRC, GENBANK_DEPRECATED_COLUMNS, GENBANK_PUBLICATION_STATUSES_NORMALIZED
+
+# Determine required publication info fields for GenBank and if any fields are overridden via cmd line
+def process_publication_information(config_dict: dict[str, Any], argparse_publication_info: dict[str, str]) -> dict[str, str]:
+	publication_info = dict()
+	error_list = []
+
+	if "Project_Title" in config_dict and config_dict["Project_Title"].strip() != "":
+		publication_info["Reference_Title"] = config_dict["Project_Title"]
+	if argparse_publication_info["Project_Title"]:
+		publication_info["Reference_Title"] = argparse_publication_info["Project_Title"]
+	# Publication Title overwrites Project Title
+	if "Publication_Title" in config_dict and config_dict["Publication_Title"].strip() != "":
+		publication_info["Reference_Title"] = config_dict["Publication_Title"]
+	if argparse_publication_info["Publication_Title"]:
+		publication_info["Reference_Title"] = argparse_publication_info["Publication_Title"]
+	if "Reference_Title" not in publication_info:
+		error_list.append("Error: A 'Project_Title' or 'Publication_Title' must be provided via the 'config_file' or via the cmd line.")
+
+	if "Publication_Status" in config_dict and config_dict["Publication_Status"].strip() != "":
+		publication_info["Publication_Status"] = GENBANK_PUBLICATION_STATUSES_NORMALIZED[config_dict["Publication_Status"].strip().lower()]
+	if argparse_publication_info["Publication_Status"]:
+		publication_info["Publication_Status"] = GENBANK_PUBLICATION_STATUSES_NORMALIZED[argparse_publication_info["Publication_Status"].strip().lower()]
+	if "Publication_Status" not in publication_info:
+		error_list.append("Error: 'Publication_Status' must be provided via the 'config_file' or via the cmd line.")
+
+	publication_fields_list = ["Journal_Title", "Publication_Year", "Publication_Volume", "Publication_Issue", "Publication_Pages", "Publication_PubMed_ID"]
+	for publication_field in publication_fields_list:
+		if publication_field in config_dict and config_dict[publication_field].strip() != "":
+			publication_info[publication_field] = config_dict[publication_field]
+		if argparse_publication_info[publication_field]:
+			publication_info[publication_field] = argparse_publication_info[publication_field]
+
+	publication_fields_in_press_required = ["Journal_Title", "Publication_Year"]
+	publication_fields_published_required = ["Journal_Title", "Publication_Year", "Publication_Volume", "Publication_Issue", "Publication_Pages"]
+	if publication_info.get("Publication_Status") == "In-press":
+		for publication_field in publication_fields_in_press_required:
+			if publication_field not in publication_info:
+				error_list.append(f"Error: '{publication_field}' must be provided via the 'config_file' or via the cmd line.")
+	elif publication_info.get("Publication_Status") == "Published":
+		for publication_field in publication_fields_published_required:
+			if publication_field not in publication_info and "Publication_PubMed_ID" not in publication_info:
+				error_list.append(f"Error: '{publication_field}' or 'Publication_PubMed_ID' must be provided via the 'config_file' or via the cmd line.")
+
+	error_string = "\n".join(error_list)
+	if error_string:
+		print(error_string, file=sys.stderr)
+		sys.exit(1)
+	return publication_info
 
 def determine_parent_database(databases: list[str]) -> set[str]:
 	# Determine required database
@@ -79,7 +128,7 @@ def get_config(config_file: str, databases: list[str], passwords_validation: boo
 		schema = eval(open(os.path.join(PROG_DIR, "config", "seqsender", "config_file", submission_schema_file), 'r').read())
 		database_specific_config_schema_updates(schema, databases)
 		if passwords_validation == False:
-			password_encryption_config_schema_updates(schema, submission_portals)
+			schema = password_encryption_config_schema_updates(schema, submission_portals)
 		validator = Validator(schema)
 		# Validate based on schema
 		if validator.validate(config_dict, schema) is False:
@@ -109,7 +158,8 @@ def get_submission_type(test: bool) -> str:
 		return "PRODUCTION"
 
 def password_encryption_config_schema_updates(schema: dict[str, Any], submission_portals: set[str]) -> dict[str, Any]:
-	if "NCBI" in submission_portals:
+	if "ncbi" in submission_portals:
+		schema["Submission"]["schema"]["NCBI"]["schema"]["Password"].pop("type", None)
 		schema["Submission"]["schema"]["NCBI"]["schema"]["Password"]["required"] = False
 	return schema
 
@@ -173,8 +223,9 @@ def get_metadata(database: list[str], organism: str, metadata_file: str, config_
 	metadata = file_handler.load_csv(metadata_file)
 	warn_deprecated_columns(database = database, metadata = metadata)
 	# Update seqsender base schema to include needed checks
+	metadata_schema = deepcopy(seqsender_schema)
 	if "BIOSAMPLE" in database or "SRA" in database:
-		seqsender_schema.update_columns({"bioproject":{"checks":Check.str_matches(r"^(?!\s*$).+"),"nullable":False,"required":True}})
+		metadata_schema.update_columns({"bioproject":{"checks":Check.str_matches(r"^(?!\s*$).+"),"nullable":False,"required":True}})
 	biosample_schema = sra_schema = genbank_schema = genbank_cmt_schema = genbank_src_schema = None
 	# Import schemas
 	schemas_dict = dict()
@@ -196,7 +247,7 @@ def get_metadata(database: list[str], organism: str, metadata_file: str, config_
 		error_msg_list: list[pandera.errors.SchemaErrors] = []
 		# Validate required columns for seqsender
 		try:
-			seqsender_schema.validate(metadata, lazy = True)
+			metadata_schema.validate(metadata, lazy = True)
 		except pandera.errors.SchemaErrors as schema_error:
 			error_msg_list.append(schema_error)
 		# Validate required columns for databases

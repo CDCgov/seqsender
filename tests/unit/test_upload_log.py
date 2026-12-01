@@ -468,14 +468,13 @@ def test_update_submission_status_csv__detects_all_databases_and_uses_exact_set_
     assert observed_set_index[1]["args"] == ()
     assert observed_set_index[1]["kwargs"] == {}
 
-def test_update_submission_status_csv__empty_update_warns_but_still_processes(upload_log_module, status_df, capsys):
+def test_update_submission_status_csv__empty_update_warns_and_returns(upload_log_module, status_df, capsys):
     upload_log_module.file_handler.loaded_csvs["/logs/submission_status_report.csv"] = status_df
 
-    with pytest.raises(UnboundLocalError):
-        upload_log_module.update_submission_status_csv("/logs", "BIOSAMPLE", pd.DataFrame())
+    result = upload_log_module.update_submission_status_csv("/logs", "BIOSAMPLE", pd.DataFrame())
 
-    assert "Error: Unable to update 'submission_status.csv' for 'BIOSAMPLE' at '/logs'. The log file may be empty.\n" == capsys.readouterr().err
-
+    assert result is None
+    assert capsys.readouterr().err == "Error: Unable to update 'submission_status.csv' for 'BIOSAMPLE' at '/logs'. The log file may be empty.\n"
 #*******************************************************************************
 #                         create_submission_log
 #*******************************************************************************

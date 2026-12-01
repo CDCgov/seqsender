@@ -41,6 +41,18 @@ schema = DataFrameSchema(
 			description="Citing authors. List of <b>Last, First Middle, suffix</b> separated by a semicolon \";\" E.g.: \"Baker, Howard Henry, Jr.; Powell, Earl Alexander, III.;\"",
 			title="authors",
 		),
+		"pub_authors": Column(
+			dtype="object",
+			checks=[
+				Check.str_matches(r"^(?!\s*$).+"),
+			],
+			nullable=True,
+			unique=False,
+			coerce=False,
+			required=False,
+			description="Citing authors if separate authors are required for publication. Remove column if not needed. List of <b>Last, First Middle, suffix</b> separated by a semicolon \";\" E.g.: \"Baker, Howard Henry, Jr.; Powell, Earl Alexander, III.;\"",
+			title="pub_authors",
+		),
 		"collection_date": Column(
 			dtype="object",
 			checks=[

@@ -160,6 +160,7 @@ def create_test_data(organism: str, database: list[str], submission_dir: str) ->
 	print("Files are stored at: "+os.path.join(out_dir))
 
 def download_table2asn(table2asn_dir: str) -> None:
+	os.makedirs(table2asn_dir, exist_ok=True)
 	# Determine which platform to download table2asn
 	if platform.system() == "Windows":
 		zip_url = "https://ftp.ncbi.nlm.nih.gov/asn1-converters/by_program/table2asn/win64.table2asn.zip"
@@ -175,12 +176,13 @@ def download_table2asn(table2asn_dir: str) -> None:
 		print("Error: Cannot identify correct system platform. Please download correct Table2asn version for system and place it in script directory.", file=sys.stderr)
 		sys.exit(1)
 	# Extract table2asn to tmp folder
+	table2asn_path = os.path.join(table2asn_dir, "table2asn")
 	try:
-		with open(table2asn_dir, "wb") as file:
+		with open(table2asn_path, "wb") as file:
 			with urllib.request.urlopen(zip_url) as zip_response:
 				file.write(gzip.decompress(zip_response.read()))
-		st = os.stat(table2asn_dir)
-		os.chmod(table2asn_dir, st.st_mode | stat.S_IXOTH | stat.S_IRWXU)
+		st = os.stat(table2asn_path)
+		os.chmod(table2asn_path, st.st_mode | stat.S_IXOTH | stat.S_IRWXU)
 	except Exception as error:
 		print("Downloading table2asn error", file=sys.stderr)
 		print(error, file=sys.stderr)
@@ -337,6 +339,7 @@ def test_internet_connection(databases: list[str]) -> None:
 				error_list.append(f"{info['error_msg']} Error code received:'{response}'")
 	if "NCBI" in databases:
 		print("Checking DNS resolution for FTP site...")
+		ip_address = None
 		try:
 			ip_address = socket.gethostbyname(NCBI_FTP_HOST)
 		except Exception as e:
@@ -356,8 +359,9 @@ def test_internet_connection(databases: list[str]) -> None:
 		try:
 			print("Checking Table2asn functionality...")
 			table2asn_dir = "/tmp/table2asn"
+			table2asn_path = "/tmp/table2asn/table2asn"
 			download_table2asn(table2asn_dir)
-			command = [table2asn_dir, "-version-full-xml"]
+			command = [table2asn_path, "-version-full-xml"]
 			print("Running Table2asn.")
 			proc = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, cwd = os.path.join(os.path.dirname(os.path.abspath(__file__))))
 			if proc.returncode != 0:

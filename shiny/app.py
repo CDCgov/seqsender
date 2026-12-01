@@ -20,7 +20,7 @@ yaml_css = "background-color: #F0F0F0;white-space: nowrap; font-size: 20px ;marg
 header = (
     ui.card_header(
         ui.HTML(
-            """<p><strong>Beta Version</strong>: 1.5.2 This pipeline is currently in Beta testing, and issues could appear during submission. Please use it at your own risk. Feedback and suggestions are welcome!</p>"""
+            """<p><strong>Beta Version</strong>: 1.5.3 This pipeline is currently in Beta testing, and issues could appear during submission. Please use it at your own risk. Feedback and suggestions are welcome!</p>"""
         )
     ),
 )
@@ -722,8 +722,15 @@ def server(input, output, session):
                 "Spuid_Namespace": input.ncbi_config_spuid_namespace() or "",
                 **({"BioSample_Package": input.BioSample_packages() or ""} if input.BioSample_checkbox() else {}),
                 **({"GenBank_Auto_Remove_Failed_Samples": input.ncbi_config_auto_remove_genbank() or ""} if input.GenBank_checkbox() else {}),
+                "Project_Title": input.ncbi_config_project_title() or "",
                 "Publication_Title": input.ncbi_config_publication_title() or "",
                 "Publication_Status": input.ncbi_config_publication_status() or "",
+                "Journal_Title": input.ncbi_config_journal_title() or "",
+                "Publication_Year": input.ncbi_config_publication_year() or "",
+                "Publication_Volume": input.ncbi_config_publication_volume() or "",
+                "Publication_Issue": input.ncbi_config_publication_issue() or "",
+                "Publication_Pages": input.ncbi_config_publication_pages() or "",
+                "Publication_PubMed_ID": input.ncbi_config_publication_pubmed() or "",
                 "Specified_Release_Date": input.ncbi_config_release_date() or "",
                 "Link_Sample_Between_NCBI_Databases": input.ncbi_config_link_samples() or "",
                 "Add_Definition_Line_Accessions": input.ncbi_config_fasta_def_lines() or "",
