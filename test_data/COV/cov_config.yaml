@@ -20,7 +20,7 @@ Submission:
            Street: 1600 Clifton Rd
            City: Atlanta
            Sub: GA
-           Postal_Code: 30329
+           Postal_Code: "30329"
            Country: USA
            Email: email@myemail.com
            Phone: ""

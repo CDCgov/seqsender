@@ -120,9 +120,13 @@ setup_body = [
                             shiny_tools.create_help_tooltip("ncbi_auto_remove", description = ("If you're submitting to GenBank via FTP, this will automatically remove sequences that fail to pass GenBank's validation and annotation, only if there are samples that did pass. A report file (", ui.code("seq-edit-report.html"), ") will also be generated explaining the reason why the samples were rejected."), position = "none"),
                             div(ui.HTML("<br>"), style="margin-top:-25px;"),
                         ),
+                        # Project title
+                        config_indent(2, "Project_Title:"),
+                        config_text_input("ncbi_config_project_title", placeholder = "Project Title", help_msg = ui.p("Project title for your NCBI submissions. A short descriptive title for the submissions you plan to make with this config file.")),
+                        div(ui.HTML("<br>"), style="margin-top:-25px;"),
                         # Publication title
                         config_indent(2, "Publication_Title:"),
-                        config_text_input("ncbi_config_publication_title", placeholder = "Publication Title", help_msg = ui.p("Publication title for your NCBI submissions. If your samples are part of a paper/article then that title should be used here, otherwise, use a descriptive title for the submissions you plan to make with this config file.")),
+                        config_text_input("ncbi_config_publication_title", placeholder = "Publication Title", help_msg = ui.p("Publication title for your NCBI submissions. If your samples are part of a paper/article then that title should be used here. Will overwrite \"Project_Title\" field.")),
                         div(ui.HTML("<br>"), style="margin-top:-25px;"),
                         # Publication status
                         config_indent(2, "Publication_Status:"),
@@ -135,6 +139,30 @@ setup_body = [
                             style="display:inline-block;height:5px;font-size:medium;",
                         ),
                         shiny_tools.create_help_tooltip("ncbi_sub_status", description = ("If a paper is included with your submission then use \"In-press\" or \"Published\". If you haven't or aren't publishing a paper with your samples then use \"Unpublished\"."), position = "none"),
+                        div(ui.HTML("<br>"), style="margin-top:-25px;"),
+                        # Journal title
+                        config_indent(2, "Journal_Title:"),
+                        config_text_input("ncbi_config_journal_title", placeholder = "Journal Title", help_msg = ui.p("Journal your publication is submitted to.")),
+                        div(ui.HTML("<br>"), style="margin-top:-25px;"),
+                        # Publication year
+                        config_indent(2, "Publication_Year:"),
+                        config_text_input("ncbi_config_publication_year", placeholder = "Publication Year", help_msg = ui.p("Publication year for your paper.")),
+                        div(ui.HTML("<br>"), style="margin-top:-25px;"),
+                        # Publication volume
+                        config_indent(2, "Publication_Volume:"),
+                        config_text_input("ncbi_config_publication_volume", placeholder = "Publication Volume", help_msg = ui.p("Publication volume of the journal for your paper.")),
+                        div(ui.HTML("<br>"), style="margin-top:-25px;"),
+                        # Publication issue
+                        config_indent(2, "Publication_Issue:"),
+                        config_text_input("ncbi_config_publication_Issue", placeholder = "Publication Issue", help_msg = ui.p("Publication issue of the journal for your paper.")),
+                        div(ui.HTML("<br>"), style="margin-top:-25px;"),
+                        # Publication pubmed id
+                        config_indent(2, "Publication_PubMed_ID:"),
+                        config_text_input("ncbi_config_publication_pubmed", placeholder = "PubMed ID", help_msg = ui.p("If your paper has an associated PubMed ID. It can be provided to retrieve publication information.")),
+                        div(ui.HTML("<br>"), style="margin-top:-25px;"),
+                        # Publication pages
+                        config_indent(2, "Publication_Pages:"),
+                        config_text_input("ncbi_config_publication_pages", placeholder = "Publication Pages", help_msg = ui.p("Page numbers of the journal your paper is published in.")),
                         div(ui.HTML("<br>"), style="margin-top:-25px;"),
                         # Specified release date
                         config_indent(2, "Specified_Release_Date:"),

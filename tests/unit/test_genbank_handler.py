@@ -187,6 +187,23 @@ def genbank_handler_module(monkeypatch: pytest.MonkeyPatch):
     return module
 
 #*******************************************************************************
+#                 create fake publication info
+#*******************************************************************************
+
+@pytest.fixture()
+def publication_info():
+    return {
+        "Reference_Title": "Default publication title",
+        "Publication_Status": "Unpublished",
+        "Publication_PubMed_ID": "",
+        "Journal_Title": "",
+        "Publication_Year": "",
+        "Publication_Volume": "",
+        "Publication_Issue": "",
+        "Publication_Pages": "",
+    }
+
+#*******************************************************************************
 #                      create fake ncbi config file
 #*******************************************************************************
 
@@ -375,11 +392,11 @@ def test_create_submission_xml__serializes_with_exact_tostring_options(monkeypat
 def normalize_newlines(text: str):
     return text.replace("\r\n", "\n")
 
-def test_create_authorset__writes_middle_names_and_omits_blank_optional_contact_fields(tmp_path, genbank_handler_module, ncbi_config):
+def test_create_authorset__writes_middle_names_and_omits_blank_optional_contact_fields(tmp_path, genbank_handler_module, ncbi_config, publication_info):
     ncbi_config["Description"]["Organization"]["Submitter"]["Alt_Email"] = ""
     ncbi_config["Description"]["Organization"]["Address"]["Phone"] = ""
     metadata = pd.DataFrame([{"authors": "Lovelace, Ada Byron; Hopper, Grace Murray"}])
-    genbank_handler_module.create_authorset(config_dict=ncbi_config, metadata=metadata, submission_name="sub1", submission_dir=str(tmp_path), publication_title=None, publication_status=None)
+    genbank_handler_module.create_authorset(config_dict=ncbi_config, metadata=metadata, submission_name="sub1", submission_dir=str(tmp_path), publication_info=publication_info)
     text = normalize_newlines((tmp_path / "authorset.sbt").read_text())
     assert 'email "lab@example.org",' in text
     assert 'phone "' not in text
@@ -393,9 +410,12 @@ def test_create_authorset__writes_middle_names_and_omits_blank_optional_contact_
     assert 'title "Default publication title"' in text
     assert 'cit "Unpublished"' in text
 
-def test_create_authorset__writes_exact_authorset_with_alt_email_and_phone(tmp_path,genbank_handler_module,ncbi_config,genbank_metadata):
+def test_create_authorset__writes_exact_authorset_with_alt_email_and_phone(tmp_path,genbank_handler_module,ncbi_config,genbank_metadata, publication_info):
     ncbi_config["Description"]["Organization"]["Submitter"]["Alt_Email"] = "alt@example.org"
-    genbank_handler_module.create_authorset(config_dict=ncbi_config, metadata=genbank_metadata, submission_name="sub1", submission_dir=str(tmp_path), publication_title="Override title", publication_status="Published")
+    publication_overrides = dict(publication_info)
+    publication_overrides["Reference_Title"] = "Override title"
+    publication_overrides["Publication_Status"] = "Unpublished"
+    genbank_handler_module.create_authorset(config_dict=ncbi_config, metadata=genbank_metadata, submission_name="sub1", submission_dir=str(tmp_path), publication_info=publication_overrides)
     text = normalize_newlines((tmp_path / "authorset.sbt").read_text())
     expected = """Submit-block ::= {
   contact {
@@ -449,7 +469,7 @@ def test_create_authorset__writes_exact_authorset_with_alt_email_and_phone(tmp_p
 Seqdesc ::= pub {
   pub {
     gen {
-      cit "Published",
+      cit "Unpublished",
       authors {
         names std {
           {
@@ -480,6 +500,18 @@ Seqdesc ::= user {
   }
 }
 Seqdesc ::= user {
+  type str "DBLink",
+  data {
+    {
+      label str "BioProject",
+      num 1,
+      data strs {
+        "PRJNA123"
+      }
+    }
+  }
+}
+Seqdesc ::= user {
   type str "Submission",
   data {
     {
@@ -492,9 +524,10 @@ Seqdesc ::= user {
 
     assert text == expected
 
-def test_create_authorset__semicolon_delimiter_splits_exactly_without_warning(tmp_path, genbank_handler_module, ncbi_config, capsys):
+def test_create_authorset__semicolon_delimiter_splits_exactly_without_warning(tmp_path, genbank_handler_module, ncbi_config, capsys, publication_info):
     metadata = pd.DataFrame([{"authors": "Alpha, Ann; Beta, Bob; Gamma, Gail"}])
-    genbank_handler_module.create_authorset(config_dict=ncbi_config, metadata=metadata, submission_name="sub1", submission_dir=str(tmp_path), publication_title=None, publication_status=None)
+    publication_overrides = dict(publication_info)
+    genbank_handler_module.create_authorset(config_dict=ncbi_config, metadata=metadata, submission_name="sub1", submission_dir=str(tmp_path), publication_info=publication_overrides)
     captured = capsys.readouterr()
     assert captured.err == ""
     text = normalize_newlines((tmp_path / "authorset.sbt").read_text())
@@ -503,10 +536,11 @@ def test_create_authorset__semicolon_delimiter_splits_exactly_without_warning(tm
     assert text.count('last "Gamma"') == 2
     assert 'last "Alpha; Beta; Gamma"' not in text
 
-def test_create_authorset__comma_delimited_authors_warns_and_omits_empty_phone_alt_email(tmp_path, genbank_handler_module, ncbi_config, capsys):
+def test_create_authorset__comma_delimited_authors_warns_and_omits_empty_phone_alt_email(tmp_path, genbank_handler_module, ncbi_config, capsys, publication_info):
     ncbi_config["Description"]["Organization"]["Address"]["Phone"] = ""
     metadata = pd.DataFrame([{"authors": "Lovelace, Ada, Hopper, Grace"}])
-    genbank_handler_module.create_authorset(config_dict=ncbi_config, metadata=metadata, submission_name="sub2", submission_dir=str(tmp_path), publication_title=None, publication_status=None)
+    publication_overrides = dict(publication_info)
+    genbank_handler_module.create_authorset(config_dict=ncbi_config, metadata=metadata, submission_name="sub2", submission_dir=str(tmp_path), publication_info=publication_overrides)
     captured = capsys.readouterr()
     assert captured.err == "Warning: Metadata 'authors' field is not using a semi-colon ';' to separate individual names. Comma was detected instead and is being used to separate individual names. If this causes issues, separate each name with a semi-colon instead.\n"
     text = normalize_newlines((tmp_path / "authorset.sbt").read_text())
@@ -521,14 +555,55 @@ def test_create_authorset__comma_delimited_authors_warns_and_omits_empty_phone_a
     assert 'first "Grace"' in text
     assert 'last "Lovelace, Ada, Hopper, Grace"' not in text
 
+@pytest.mark.parametrize(
+    ("status", "pubmed_id", "required", "forbidden"),
+    [
+        ("Published", "", ["article {", 'name "Citation title"'], ["gen {", "pmid "]),
+        ("Unpublished", "", ["gen {", 'cit "Unpublished"', 'title "Citation title"'], ["article {", "pmid "]),
+        ("In-press", "", ["article {", "prepub in-press", 'name "Citation title"'], ["gen {", "pmid "]),
+        ("Published", "12345678", ["pmid 12345678"], ["article {", "gen {"]),
+    ],
+)
+def test_create_authorset__citation_variants(tmp_path, genbank_handler_module, ncbi_config, genbank_metadata, publication_info, status, pubmed_id, required, forbidden):
+    info = dict(publication_info)
+    info.update(
+        {
+            "Reference_Title": "Citation title",
+            "Publication_Status": status,
+            "Publication_PubMed_ID": pubmed_id,
+            "Journal_Title": "Journal of Testing",
+            "Publication_Year": "2026",
+            "Publication_Volume": "1",
+            "Publication_Issue": "2",
+            "Publication_Pages": "10-20",
+        }
+    )
+
+    genbank_handler_module.create_authorset(
+        config_dict=ncbi_config,
+        metadata=genbank_metadata,
+        submission_name="sub1",
+        submission_dir=str(tmp_path),
+        publication_info=info,
+    )
+
+    text = (tmp_path / "authorset.sbt").read_text()
+
+    for fragment in required:
+        assert fragment in text
+
+    for fragment in forbidden:
+        assert fragment not in text
+
 #*******************************************************************************
 #                             create_files
 #*******************************************************************************
 
-def test_create_files__writes_authorset_source_comment_and_copies_gff(tmp_path, genbank_handler_module, ncbi_config, genbank_metadata):
+def test_create_files__writes_authorset_source_comment_and_copies_gff(tmp_path, genbank_handler_module, ncbi_config, genbank_metadata, publication_info):
     gff = tmp_path / "input.gff"
     gff.write_text("##gff-version 3\n")
-    genbank_handler_module.create_files(organism="FLU", config_dict=ncbi_config, metadata=genbank_metadata, submission_name="sub1", submission_dir=str(tmp_path), gff_file=str(gff), publication_title=None, publication_status=None)
+    publication_overrides = dict(publication_info)
+    genbank_handler_module.create_files(organism="FLU", config_dict=ncbi_config, metadata=genbank_metadata, submission_name="sub1", submission_dir=str(tmp_path), gff_file=str(gff), publication_info=publication_overrides)
     assert (tmp_path / "authorset.sbt").exists()
     assert (tmp_path / "sequence.fsa").exists()
     source = pd.read_csv(tmp_path / "source.src", sep="\t", dtype=str)
@@ -556,7 +631,7 @@ def test_create_files__writes_authorset_source_comment_and_copies_gff(tmp_path, 
     ]
     assert (tmp_path / "sub1.gff").exists()
 
-def test_create_files__forwards_publication_overrides_and_preserves_comment_order(tmp_path, monkeypatch, genbank_handler_module, ncbi_config, genbank_metadata):
+def test_create_files__forwards_publication_overrides_and_preserves_comment_order(tmp_path, monkeypatch, genbank_handler_module, ncbi_config, genbank_metadata, publication_info):
     calls: list[dict[str, Any]] = []
 
     def fake_create_authorset(**kwargs):
@@ -565,21 +640,23 @@ def test_create_files__forwards_publication_overrides_and_preserves_comment_orde
         Path(kwargs["submission_dir"], "authorset.sbt").write_text("authorset", encoding="utf-8")
 
     monkeypatch.setattr(genbank_handler_module, "create_authorset", fake_create_authorset)
-    genbank_handler_module.create_files(organism="FLU", config_dict=ncbi_config, metadata=genbank_metadata, submission_name="sub1", submission_dir=str(tmp_path), gff_file=None, publication_title="Exact title", publication_status="Published")
+    publication_overrides = dict(publication_info)
+    publication_overrides["Reference_Title"] = "Exact Title"
+    publication_overrides["Publication_Status"] = "Unpublished"
+    genbank_handler_module.create_files(organism="FLU", config_dict=ncbi_config, metadata=genbank_metadata, submission_name="sub1", submission_dir=str(tmp_path), gff_file=None, publication_info=publication_overrides)
     assert len(calls) == 1
     assert calls[0]["config_dict"] is ncbi_config
     assert calls[0]["submission_name"] == "sub1"
     assert calls[0]["submission_dir"] == str(tmp_path)
-    assert calls[0]["publication_title"] == "Exact title"
-    assert calls[0]["publication_status"] == "Published"
+    assert calls[0]["publication_info"] == publication_overrides
     assert calls[0]["metadata"].columns.tolist() == genbank_metadata.drop(columns=["gb-title", "gb-comment"]).columns.tolist()
     assert calls[0]["metadata"].to_dict("records") == genbank_metadata.drop(columns=["gb-title", "gb-comment"]).to_dict("records")
     saved_comment = [call for call in genbank_handler_module.file_handler.saved_csvs if call["file_name"] == "comment.cmt"][0]["df"]
     assert saved_comment.columns.tolist() == ["SeqID", "StructuredCommentPrefix", "Assembly Method", "StructuredCommentSuffix"]
 
-def test_create_files__skips_comment_and_gff_when_absent(tmp_path, genbank_handler_module, ncbi_config, genbank_metadata):
+def test_create_files__skips_comment_and_gff_when_absent(tmp_path, genbank_handler_module, ncbi_config, genbank_metadata, publication_info):
     metadata = genbank_metadata.drop(columns=["cmt-StructuredCommentPrefix", "cmt-Assembly Method", "cmt-StructuredCommentSuffix"])
-
+    publication_overrides = dict(publication_info)
     genbank_handler_module.create_files(
         organism="FLU",
         config_dict=ncbi_config,
@@ -587,14 +664,16 @@ def test_create_files__skips_comment_and_gff_when_absent(tmp_path, genbank_handl
         submission_name="sub1",
         submission_dir=str(tmp_path),
         gff_file=None,
-        publication_title=None,
-        publication_status=None,
+        publication_info=publication_overrides,
     )
 
     assert not (tmp_path / "comment.cmt").exists()
     assert not (tmp_path / "sub1.gff").exists()
 
-def test_create_files__drops_portal_xml_columns_and_forwards_exact_arguments(tmp_path, genbank_handler_module, ncbi_config, genbank_metadata):
+def test_create_files__drops_portal_xml_columns_and_forwards_exact_arguments(tmp_path, genbank_handler_module, ncbi_config, genbank_metadata, publication_info):
+    publication_overrides = dict(publication_info)
+    publication_overrides["Reference_Title"] = "Exact title"
+    publication_overrides["Publication_Status"] = "Published"
     genbank_handler_module.create_files(
         organism="FLU",
         config_dict=ncbi_config,
@@ -602,8 +681,7 @@ def test_create_files__drops_portal_xml_columns_and_forwards_exact_arguments(tmp
         submission_name="sub1",
         submission_dir=str(tmp_path),
         gff_file=None,
-        publication_title="Exact title",
-        publication_status="Published",
+        publication_info=publication_overrides,
     )
 
     create_fasta_call = genbank_handler_module.file_handler.create_fasta_calls[0]
@@ -644,6 +722,8 @@ def test_create_zip__writes_exact_paths_and_waits_for_zip(tmp_path, monkeypatch,
             write_calls.append((filename, arcname))
 
     def fake_isfile(path):
+        if path == "/tmp/table2asn":
+            return True
         isfile_calls.append(path)
         if path == os.path.join(str(tmp_path), "comment.cmt"):
             return True
@@ -746,7 +826,7 @@ def test_create_table2asn__downloads_when_missing_runs_with_comment_and_gff(tmp_
     )
     assert captured.err == ""
     expected_command = [
-        "/tmp/table2asn","-V","vb","-a","s","-t",
+        "/tmp/table2asn/table2asn","-V","vb","-a","s","-t",
         os.path.join(str(tmp_path), "authorset.sbt"),
         "-i",
         os.path.join(str(tmp_path), "sequence.fsa"),
@@ -772,9 +852,10 @@ def test_create_table2asn__does_not_include_gff_when_only_cwd_has_matching_file(
     cwd_gff = Path("sub1.gff")
     cwd_gff.write_text("wrong", encoding="utf-8")
     (tmp_path / "sub1.val").write_text("valid\n", encoding="utf-8")
+    original_isfile = os.path.isfile
 
     def fake_isfile(path):
-        if path == "/tmp/table2asn":
+        if path == "/tmp/table2asn/table2asn":
             return True
         if path == os.path.join(str(tmp_path), "comment.cmt"):
             return False
@@ -782,7 +863,7 @@ def test_create_table2asn__does_not_include_gff_when_only_cwd_has_matching_file(
             return False
         if path == os.path.join(str(tmp_path), "sub1.val"):
             return True
-        return os.path.isfile(path)
+        return original_isfile(path)
 
     runs: list[list[str]] = []
 
@@ -875,8 +956,7 @@ def test_check_table2asn_submission__error_file_prints_exact_stderr(tmp_path, ge
 #                         create_genbank_submission
 #*******************************************************************************
 
-def test_create_genbank_submission__forwards_exact_create_files_arguments(
-    tmp_path, monkeypatch, genbank_handler_module, ncbi_config, genbank_metadata):
+def test_create_genbank_submission__forwards_exact_create_files_arguments(tmp_path, monkeypatch, genbank_handler_module, ncbi_config, genbank_metadata, publication_info):
     observed: list[dict[str, Any]] = []
 
     def fake_create_files(**kwargs):
@@ -893,6 +973,7 @@ def test_create_genbank_submission__forwards_exact_create_files_arguments(
     monkeypatch.setattr(genbank_handler_module, "create_zip", fake_create_zip)
     monkeypatch.setattr(genbank_handler_module, "create_submission_xml", fake_create_submission_xml)
 
+    publication_overrides = dict(publication_info)
     genbank_handler_module.create_genbank_submission(
         organism="FLU",
         submission_name="sub1",
@@ -901,8 +982,7 @@ def test_create_genbank_submission__forwards_exact_create_files_arguments(
         metadata=genbank_metadata,
         gff_file="/tmp/input.gff",
         table2asn=False,
-        publication_title="Exact publication title",
-        publication_status="Published",
+        publication_info=publication_overrides,
     )
     assert observed[0] == {
         "organism": "FLU",
@@ -911,15 +991,12 @@ def test_create_genbank_submission__forwards_exact_create_files_arguments(
         "config_dict": ncbi_config,
         "metadata": genbank_metadata,
         "gff_file": "/tmp/input.gff",
-        "publication_title": "Exact publication title",
-        "publication_status": "Published",
+        "publication_info": publication_overrides,
     }
 
 @pytest.mark.parametrize("organism", ["FLU", "COV", "OTHER"])
 @pytest.mark.parametrize("table2asn", [True, False])
-def test_create_genbank_submission__check_ftp_vs_table2asn(
-    tmp_path, monkeypatch, genbank_handler_module, ncbi_config, genbank_metadata, organism, table2asn
-):
+def test_create_genbank_submission__check_ftp_vs_table2asn(tmp_path, monkeypatch, genbank_handler_module, ncbi_config, genbank_metadata, organism, table2asn, publication_info):
     calls = []
 
     def fake_create_files(**kwargs):
@@ -940,6 +1017,8 @@ def test_create_genbank_submission__check_ftp_vs_table2asn(
     monkeypatch.setattr(genbank_handler_module, "create_zip", fake_create_zip)
     monkeypatch.setattr(genbank_handler_module, "create_submission_xml", fake_create_submission_xml)
 
+    publication_overrides = dict(publication_info)
+
     genbank_handler_module.create_genbank_submission(
         organism=organism,
         submission_name="sub1",
@@ -948,8 +1027,7 @@ def test_create_genbank_submission__check_ftp_vs_table2asn(
         metadata=genbank_metadata,
         gff_file=None,
         table2asn=table2asn,
-        publication_title=None,
-        publication_status=None,
+        publication_info=publication_overrides,
     )
     if table2asn or organism == "OTHER":
         assert calls == ["files", "table2asn"]

@@ -28,8 +28,8 @@ import src.ncbi_handler as ncbi_handler
 import src.upload_log as upload_log
 
 # Main create function for BioSample/SRA
-def create_genbank_submission(organism: str, submission_name: str, submission_dir: str, config_dict: dict[str, Any], metadata: pd.DataFrame, gff_file: Optional[str], table2asn: bool, publication_title: Optional[str], publication_status: Optional[str]):
-	create_files(organism=organism, submission_name=submission_name, submission_dir=submission_dir, config_dict=config_dict, metadata=metadata, gff_file=gff_file, publication_title=publication_title, publication_status=publication_status)
+def create_genbank_submission(organism: str, submission_name: str, submission_dir: str, config_dict: dict[str, Any], metadata: pd.DataFrame, gff_file: Optional[str], table2asn: bool, publication_info: dict[str, str]):
+	create_files(organism=organism, submission_name=submission_name, submission_dir=submission_dir, config_dict=config_dict, metadata=metadata, gff_file=gff_file, publication_info=publication_info)
 	# If using Table2asn do not generate extra genbank files
 	if organism not in ["FLU", "COV"] or table2asn:
 		create_table2asn(submission_name=submission_name, submission_dir=submission_dir)
@@ -87,7 +87,7 @@ def create_submission_xml(organism: str, submission_name: str, config_dict: dict
 	return xml_str
 
 # Create a authorset file
-def create_authorset(config_dict: dict[str, Any], metadata: pd.DataFrame, submission_name: str, submission_dir: str, publication_title: Optional[str], publication_status: Optional[str]) -> None:
+def create_authorset(config_dict: dict[str, Any], metadata: pd.DataFrame, submission_name: str, submission_dir: str, publication_info: dict[str, str]) -> None:
 	submitter_first = config_dict["Description"]["Organization"]["Submitter"]["Name"]["First"]
 	submitter_last = config_dict["Description"]["Organization"]["Submitter"]["Name"]["Last"]
 	submitter_email = config_dict["Description"]["Organization"]["Submitter"]["Email"]
@@ -97,14 +97,14 @@ def create_authorset(config_dict: dict[str, Any], metadata: pd.DataFrame, submis
 		alt_submitter_email = None
 	affil = config_dict["Description"]["Organization"]["Address"]["Affil"]
 	div = config_dict["Description"]["Organization"]["Address"]["Div"]
-	if publication_title:
-		publication_title_string = publication_title
-	else:
-		publication_title_string = config_dict["Publication_Title"]
-	if publication_status:
-		publication_status_string = publication_status
-	else:
-		publication_status_string = config_dict["Publication_Status"]
+	publication_title = publication_info["Reference_Title"]
+	publication_status = publication_info["Publication_Status"]
+	pubmed_id = (publication_info.get("Publication_PubMed_ID") or "")
+	journal_title = (publication_info.get("Journal_Title") or "")
+	publication_year = (publication_info.get("Publication_Year") or "")
+	publication_volume = (publication_info.get("Publication_Volume") or "")
+	publication_issue = (publication_info.get("Publication_Issue") or "")
+	publication_pages = (publication_info.get("Publication_Pages") or "")
 	street = config_dict["Description"]["Organization"]["Address"]["Street"]
 	city = config_dict["Description"]["Organization"]["Address"]["City"]
 	sub = config_dict["Description"]["Organization"]["Address"]["Sub"]
@@ -185,33 +185,102 @@ def create_authorset(config_dict: dict[str, Any], metadata: pd.DataFrame, submis
 		f.write("}\n")
 		f.write("Seqdesc ::= pub {\n")
 		f.write("  pub {\n")
-		f.write("    gen {\n")
-		f.write("      cit \"" + publication_status_string + "\",\n")
-		f.write("      authors {\n")
-		f.write("        names std {\n")
-		authors = [HumanName(x.strip()) for x in metadata["authors"].unique()[0].split(author_delim) if x.strip() != ""]
-		for index, name in enumerate(authors, start = 1):
-			f.write("          {\n")
-			f.write("            name name {\n")
-			f.write("              last \"" + name.last + "\",\n")
-			f.write("              first \"" + name.first + "\"")
-			if name.middle != "":
-				f.write(",\n              middle \"" + name.middle + "\"")
-			if name.suffix != "":
-				f.write(",\n              suffix \"" + name.suffix + "\"")
-			if name.title != "":
-				f.write(",\n              title \"" + name.title + "\"")
-			f.write("\n            }\n")
-			if index == total_names:
-				f.write("          }\n")
+		if pubmed_id and publication_status == "Published":
+			f.write("    pmid " + pubmed_id + "\n")
+			f.write("  }\n")
+			f.write("}\n")
+		elif publication_status in ["Published", "In-press"]:
+			f.write("    article {\n")
+			f.write("      title {\n")
+			f.write("        name \"" + publication_title + "\"\n")
+			f.write("      },\n")
+			f.write("      authors {\n")
+			f.write("        names std {\n")
+			if "pub_authors" in metadata and pd.isna(metadata["pub_authors"].unique()[0]) != True:
+				pub_authors = "pub_authors"
 			else:
-				f.write("          },\n")
-		f.write("        }\n")
-		f.write("      },\n")
-		f.write("      title \"" + publication_title_string + "\"\n")
-		f.write("    }\n")
-		f.write("  }\n")
-		f.write("}\n")
+				pub_authors = "authors"
+			# If semi-colon in authors string, that is default delim
+			if ";" in metadata[pub_authors].unique()[0]:
+				author_delim = ";"
+			# If no semi-colon in authors string, attempt comma
+			elif "," in metadata[pub_authors].unique()[0]:
+				author_delim = ","
+				print(f"Warning: Metadata '{pub_authors}' field is not using a semi-colon ';' to separate individual names. Comma was detected instead and is being used to separate individual names. If this causes issues, separate each name with a semi-colon instead.", file = sys.stderr)
+			# Default delim is semi-colon
+			else:
+				author_delim = ";"
+			authors = [HumanName(x.strip()) for x in metadata[pub_authors].unique()[0].split(author_delim) if x.strip() != ""]
+			for index, name in enumerate(authors, start = 1):
+				f.write("          {\n")
+				f.write("            name name {\n")
+				f.write("              last \"" + name.last + "\",\n")
+				f.write("              first \"" + name.first + "\"")
+				if name.middle != "":
+					f.write(",\n              middle \"" + name.middle + "\"")
+				if name.suffix != "":
+					f.write(",\n              suffix \"" + name.suffix + "\"")
+				if name.title != "":
+					f.write(",\n              title \"" + name.title + "\"")
+				f.write("\n            }\n")
+				if index == total_names:
+					f.write("          }\n")
+				else:
+					f.write("          },\n")
+			f.write("        }\n")
+			f.write("      },\n")
+			f.write("      from journal {\n")
+			f.write("        title {\n")
+			f.write("          jta \"" + journal_title + "\"\n")
+			f.write("        },\n")
+			f.write("        imp {\n")
+			f.write("          date std {\n")
+			f.write("            year " + publication_year + "\n")
+			f.write("          },\n")
+			f.write("          volume \"" + publication_volume + "\",\n")
+			f.write("          issue \"" + publication_issue + "\",\n")
+			f.write("          pages \"" + publication_pages + "\"")
+			if publication_status == "In-press":
+				# Add comma to publication_pages and add in-press field
+				f.write(",\n          prepub in-press\n")
+			else:
+				f.write("\n")
+			f.write("        }\n")
+			f.write("      }\n")
+			f.write("    }\n")
+			f.write("  }\n")
+			f.write("}\n")
+		elif publication_status == "Unpublished":
+			f.write("    gen {\n")
+			f.write("      cit \"" + publication_status + "\",\n")
+			f.write("      authors {\n")
+			f.write("        names std {\n")
+			authors = [HumanName(x.strip()) for x in metadata["authors"].unique()[0].split(author_delim) if x.strip() != ""]
+			for index, name in enumerate(authors, start = 1):
+				f.write("          {\n")
+				f.write("            name name {\n")
+				f.write("              last \"" + name.last + "\",\n")
+				f.write("              first \"" + name.first + "\"")
+				if name.middle != "":
+					f.write(",\n              middle \"" + name.middle + "\"")
+				if name.suffix != "":
+					f.write(",\n              suffix \"" + name.suffix + "\"")
+				if name.title != "":
+					f.write(",\n              title \"" + name.title + "\"")
+				f.write("\n            }\n")
+				if index == total_names:
+					f.write("          }\n")
+				else:
+					f.write("          },\n")
+			f.write("        }\n")
+			f.write("      },\n")
+			f.write("      title \"" + publication_title + "\"\n")
+			f.write("    }\n")
+			f.write("  }\n")
+			f.write("}\n")
+		else:
+			print("Error: Unable to determine correct Publication Status. Should be either: 'Published', 'In-press', 'Unpublished'.", file=sys.stderr)
+			sys.exit(1)
 		if alt_submitter_email is not None and alt_submitter_email.strip() != "":
 			f.write("Seqdesc ::= user {\n")
 			f.write("  type str \"Submission\",\n")
@@ -219,6 +288,19 @@ def create_authorset(config_dict: dict[str, Any], metadata: pd.DataFrame, submis
 			f.write("    {\n")
 			f.write("      label str \"AdditionalComment\",\n")
 			f.write("      data str \"ALT EMAIL: " + alt_submitter_email + "\"\n")
+			f.write("    }\n")
+			f.write("  }\n")
+			f.write("}\n")
+		if "bioproject" in metadata.columns and pd.notna(metadata["bioproject"].iloc[0]) and metadata["bioproject"].iloc[0].strip():
+			f.write("Seqdesc ::= user {\n")
+			f.write("  type str \"DBLink\",\n")
+			f.write("  data {\n")
+			f.write("    {\n")
+			f.write("      label str \"BioProject\",\n")
+			f.write("      num 1,\n")
+			f.write("      data strs {\n")
+			f.write("        \"" + metadata["bioproject"].iloc[0].strip() + "\"\n")
+			f.write("      }\n")
 			f.write("    }\n")
 			f.write("  }\n")
 			f.write("}\n")
@@ -233,11 +315,11 @@ def create_authorset(config_dict: dict[str, Any], metadata: pd.DataFrame, submis
 		f.write("}\n")
 
 # Create a zip file for genbank submission
-def create_files(organism: str, config_dict: dict[str, Any], metadata: pd.DataFrame, submission_name: str, submission_dir: str, gff_file: Optional[str], publication_title: Optional[str], publication_status: Optional[str]) -> None:
+def create_files(organism: str, config_dict: dict[str, Any], metadata: pd.DataFrame, submission_name: str, submission_dir: str, gff_file: Optional[str], publication_info: dict[str, Any]) -> None:
 	# Drop submission xml columns
 	metadata = metadata.drop(columns=["gb-title", "gb-comment"], errors="ignore")
 	# Create authorset file
-	create_authorset(config_dict=config_dict, metadata=metadata, submission_name=submission_name, submission_dir=submission_dir, publication_title=publication_title, publication_status=publication_status)
+	create_authorset(config_dict=config_dict, metadata=metadata, submission_name=submission_name, submission_dir=submission_dir, publication_info=publication_info)
 	file_handler.create_fasta(database="GENBANK", metadata=metadata, submission_dir=submission_dir, config_dict=config_dict)
 	# Retrieve the source df"
 	source_df = metadata.filter(regex=GENBANK_REGEX_SRC).copy()
@@ -279,12 +361,13 @@ def create_zip(submission_name: str, submission_dir: str) -> None:
 def create_table2asn(submission_name: str, submission_dir: str) -> str:
 	# Create a temp file to store the downloaded table2asn
 	table2asn_dir = "/tmp/table2asn"
+	table2asn_path = "/tmp/table2asn/table2asn"
 	# Download the table2asn
-	if os.path.isfile(table2asn_dir) is False:
+	if os.path.isfile(table2asn_path) is False:
 		print("Downloading Table2asn.")
 		setup.download_table2asn(table2asn_dir=table2asn_dir)
 	# Command to generate table2asn submission file
-	command = [table2asn_dir, "-V","vb","-a","s","-t", os.path.join(submission_dir, "authorset.sbt"), "-i", os.path.join(submission_dir, "sequence.fsa"), "-src-file", os.path.join(submission_dir, "source.src"), "-o", os.path.join(submission_dir, submission_name + ".sqn")]
+	command = [table2asn_path, "-V","vb","-a","s","-t", os.path.join(submission_dir, "authorset.sbt"), "-i", os.path.join(submission_dir, "sequence.fsa"), "-src-file", os.path.join(submission_dir, "source.src"), "-o", os.path.join(submission_dir, submission_name + ".sqn")]
 	if os.path.isfile(os.path.join(submission_dir, "comment.cmt")):
 		command.append("-w")
 		command.append( os.path.join(submission_dir, "comment.cmt"))
@@ -308,17 +391,20 @@ def check_table2asn_submission(validation_file: str) -> str:
 	# Check if validation file exists
 	if os.path.isfile(validation_file) == False:
 		return "ERROR"
+	empty_file = True
 	# If submission has errors reject
 	with open(validation_file, "r") as file:
 		for line in file:
+			if line.strip():
+				empty_file = False
 			if "error:" in line.lower():
 				print("Submission has errors after running Table2asn.", file=sys.stderr)
 				print("Resolve issues labeled \"Error:\" in table2asn validation file.", file=sys.stderr)
 				print(F"Validation file: {validation_file}", file=sys.stderr)
 				return "ERROR"
-			else:
-				return "VALIDATED"
-	return "ERROR"
+	if empty_file:
+		return "ERROR"
+	return "VALIDATED"
 
 # Convert AccessionReport.tsv into format for report status file and update submission status report
 def accession_report_to_status_report(submission_dir: str, accession_report_df: pd.DataFrame):
@@ -385,8 +471,6 @@ def update_genbank_files(linking_databases: dict[str, bool], organism: str, subm
 			records = []
 			for seq in SeqIO.parse(os.path.join(submission_dir, "sequence.fsa"), "fasta"):
 				seq_name = seq.id
-				print(source_df.head())
-				print(seq_name)
 				if "BioSample" in source_df:
 					biosample_accession = source_df.loc[source_df["Sequence_ID"] == seq_name, "BioSample"].iloc[0]
 					if biosample_accession.strip():

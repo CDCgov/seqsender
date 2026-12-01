@@ -348,7 +348,8 @@ def test_create_test_data__uses_exact_paths_read_csv_merge_copy_and_stdout(setup
 #*******************************************************************************
 
 def test_download_table2asn__linux_downloads_gzip_and_marks_executable(setup_module, tmp_path, monkeypatch):
-    target = tmp_path / "table2asn"
+    target_dir = tmp_path
+    target = target_dir / "table2asn"
     payload = gzip.compress(b"#!/bin/sh\necho table2asn\n")
 
     class FakeResponse:
@@ -369,7 +370,7 @@ def test_download_table2asn__linux_downloads_gzip_and_marks_executable(setup_mod
 
     monkeypatch.setattr(setup_module.platform, "system", fake_system)
     monkeypatch.setattr(setup_module.urllib.request, "urlopen", fake_urlopen)
-    setup_module.download_table2asn(str(target))
+    setup_module.download_table2asn(str(target_dir))
     assert target.read_bytes().startswith(b"#!/bin/sh")
     assert os.access(target, os.X_OK)
 
@@ -387,7 +388,8 @@ def test_download_table2asn__unix_downloads_exact_url_and_chmods_exact_mode(
     system_name: str,
     expected_url: str,
 ):
-    target = tmp_path / "table2asn"
+    target_dir = tmp_path
+    target = target_dir / "table2asn"
     payload = gzip.compress(b"binary")
     opened_urls: list[str] = []
     chmod_calls: list[tuple[str, int]] = []
@@ -419,7 +421,7 @@ def test_download_table2asn__unix_downloads_exact_url_and_chmods_exact_mode(
     monkeypatch.setattr(setup_module.urllib.request, "urlopen", fake_urlopen)
     monkeypatch.setattr(setup_module.os, "chmod", fake_chmod)
 
-    setup_module.download_table2asn(str(target))
+    setup_module.download_table2asn(str(target_dir))
 
     stat_mode = setup_module.os.stat(target).st_mode
     assert target.read_bytes() == b"binary"
@@ -1031,7 +1033,7 @@ def test_test_internet_connection__ncbi_exact_stdout_command_and_subprocess_kwar
     assert download_calls == ["/tmp/table2asn"]
     assert run_calls == [
         {
-            "command": ["/tmp/table2asn", "-version-full-xml"],
+            "command": ["/tmp/table2asn/table2asn", "-version-full-xml"],
             "stdout": setup_module.subprocess.PIPE,
             "stderr": setup_module.subprocess.PIPE,
             "cwd": os.path.join(os.path.dirname(os.path.abspath(setup_module.__file__))),
@@ -1135,7 +1137,7 @@ def test_test_internet_connection__ncbi_success_includes_dns_ftp_and_table2asn(s
     assert "No network connection issues detected" in captured.out
     assert run_calls == [
         {
-            "command": ["/tmp/table2asn", "-version-full-xml"],
+            "command": ["/tmp/table2asn/table2asn", "-version-full-xml"],
             "stdout": setup_module.subprocess.PIPE,
             "stderr": setup_module.subprocess.PIPE,
             "cwd": os.path.join(os.path.dirname(os.path.abspath(setup_module.__file__))),

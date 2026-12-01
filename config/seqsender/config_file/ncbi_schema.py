@@ -10,7 +10,8 @@
                     'Username': {
                         'required': True,
                         'type': 'string',
-                        'regex': '\s*[\S]+\s*'
+                        'regex': '\s*[\S]+\s*',
+                        'coerce': str.strip
                     },
                     'Password': {
                         'required': True,
@@ -31,22 +32,62 @@
                         'type': 'boolean',
                         'nullable': True
                     },
+                    'Project_Title': {
+                        'required': False,
+                        'type': 'string',
+                        'nullable': True,
+                        'coerce': str.strip,
+                    },
                     'Publication_Title': {
                         'required': False,
                         'type': 'string',
-                        'nullable': True
+                        'nullable': True,
+                        'coerce': str.strip
                     },
                     'Publication_Status': {
                         'required': False,
                         'type': 'string',
                         'regex': '(?i)(\W|^)(unpublished|in-press|published)(\W|$)',
-                        'nullable': True
+                        'nullable': True,
+                        'coerce': str.strip
                     },
-                    'Submission_Position': {
+                    'Journal_Title': {
                         'required': False,
-                        'type': 'integer',
-                        'allowed': [1, 2],
-                        'nullable': True
+                        'type': 'string',
+                        'nullable': True,
+                        'coerce': str.strip
+                    },
+                    'Publication_Year': {
+                        'required': False,
+                        'type': 'string',
+                        'nullable': True,
+                        'coerce': str.strip,
+                        "regex": r"^\d{4}$"
+                    },
+                    'Publication_Volume': {
+                        'required': False,
+                        'type': 'string',
+                        'nullable': True,
+                        'coerce': str.strip
+                    },
+                    'Publication_Issue': {
+                        'required': False,
+                        'type': 'string',
+                        'nullable': True,
+                        'coerce': str.strip
+                    },
+                    'Publication_Pages': {
+                        'required': False,
+                        'type': 'string',
+                        'nullable': True,
+                        'coerce': str.strip
+                    },
+                    'Publication_PubMed_ID': {
+                        'required': False,
+                        'type': 'string',
+                        'nullable': True,
+                        'coerce': str.strip,
+                        'regex': r"^[0-9]+$"
                     },
                     'Specified_Release_Date': {
                         'required': True,
@@ -110,7 +151,7 @@
                                             },
                                             'Postal_Code': {
                                                 'required': True,
-                                                'type': 'integer'
+                                                'type': 'string'
                                             },
                                             'Country': {
                                                 'required': True,
@@ -163,40 +204,6 @@
                                 }
                             }
                         }
-                    }
-                }
-            },
-            'GISAID': {
-                'required': False,
-                'type': 'dict',
-                'schema': {
-                    'Client-Id': {
-                        'required': False,
-                        'type': 'string',
-                        'nullable': True
-                    },
-                    'Username': {
-                        'required': False,
-                        'type': 'string',
-                        'regex': '\s*[\S]+\s*',
-                        'nullable': True
-                    },
-                    'Password': {
-                        'required': False,
-                        'type': 'string',
-                        'regex': '\s*[\S]+\s*',
-                        'nullable': True
-                    },
-                    'Submission_Position': {
-                        'required': False,
-                        'type': 'integer',
-                        'allowed': [1, 2],
-                        'nullable': True
-                    },
-                    'CLI_Path': {
-                        'required': False,
-                        'type': 'string',
-                        'nullable': True
                     }
                 }
             }

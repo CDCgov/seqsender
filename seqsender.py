@@ -35,7 +35,7 @@ def get_execution_time() -> None:
 	print(f"\nTotal runtime (HRS:MIN:SECS): {str(datetime.now() - STARTTIME)}")
 
 # Setup needed requirements for running
-def prep(database: List[str], organism: str, submission_dir: str, submission_name: str, config_file: str, metadata_file: str, fasta_file: Optional[str], gff_file: Optional[str], table2asn: bool, decrypt_key: Optional[str], publication_title: Optional[str], publication_status: Optional[str], passwords_validation: bool = False, skip_validation: bool = False) -> Tuple[str, Dict[str, Any], pd.DataFrame]:
+def prep(database: List[str], organism: str, submission_dir: str, submission_name: str, config_file: str, metadata_file: str, fasta_file: Optional[str], gff_file: Optional[str], table2asn: bool, decrypt_key: Optional[str], argparse_publication_info: dict[str, str], passwords_validation: bool = False, skip_validation: bool = False) -> Tuple[str, Dict[str, Any], pd.DataFrame]:
 	# Create the appropriate files
 	File_Dict = TypedDict("File_Dict", {"config_file": str, "metadata_file": str, "fasta_file": Optional[str], "gff_file": Optional[str]})
 	file_dict: File_Dict = {
@@ -75,6 +75,9 @@ def prep(database: List[str], organism: str, submission_dir: str, submission_nam
 	# Warn user if submitting to only SRA, they still require a BioSample submission
 	if "SRA" in database and "BIOSAMPLE" not in database:
 		print("Warning: You are submitting to SRA but not to BioSample. SRA requires a BioSample submission when submitting raw reads. Ensure you also make a BioSample submission to prevent submission errors.")
+	# Check publication info if submitting genbank
+	if "GENBANK" in database:
+		publication_info = tools.process_publication_information(config_dict=config_dict["NCBI"], argparse_publication_info=argparse_publication_info)
 	# load metadata file
 	metadata = tools.get_metadata(database=database, organism=organism, metadata_file=file_dict["metadata_file"], config_dict=config_dict, skip_validation=skip_validation)
 	# Load fasta file into metadata
@@ -88,7 +91,7 @@ def prep(database: List[str], organism: str, submission_dir: str, submission_nam
 		if database_name in ["BIOSAMPLE", "SRA"]:
 			biosample_sra_handler.create_biosample_sra_submission(organism=organism, database=database_name, submission_name=submission_name, submission_dir=submission_dir, database_dir=database_dir, config_dict=config_dict["NCBI"], metadata=metadata)
 		elif database_name == "GENBANK":
-			genbank_handler.create_genbank_submission(organism=organism, submission_name=submission_name, submission_dir=database_dir, config_dict=config_dict["NCBI"], metadata=metadata, gff_file=file_dict["gff_file"], table2asn=table2asn, publication_title=publication_title, publication_status=publication_status)
+			genbank_handler.create_genbank_submission(organism=organism, submission_name=submission_name, submission_dir=database_dir, config_dict=config_dict["NCBI"], metadata=metadata, gff_file=file_dict["gff_file"], table2asn=table2asn, publication_info=publication_info)
 		else:
 			print(f"Error: Database {database_name} is not a valid database selection.", file=sys.stderr)
 			sys.exit(1)
@@ -96,8 +99,8 @@ def prep(database: List[str], organism: str, submission_dir: str, submission_nam
 	return (file_dict["config_file"], config_dict, metadata)
 
 # Setup needed requirements for running
-def submit(database: List[str], organism: str, submission_dir: str, submission_name: str, config_file: str, metadata_file: str, fasta_file: Optional[str], gff_file: Optional[str], publication_title: Optional[str], publication_status: Optional[str], decrypt_key: str, table2asn: bool = False, test: bool = False, skip_validation: bool = False) -> None:
-	config_file_path, config_dict, metadata = prep(database=database, organism=organism, submission_dir=submission_dir, submission_name=submission_name, config_file=config_file, metadata_file=metadata_file, fasta_file=fasta_file, gff_file=gff_file, table2asn=table2asn, decrypt_key=decrypt_key, skip_validation=skip_validation, publication_title=publication_title, publication_status=publication_status, passwords_validation=True)
+def submit(database: List[str], organism: str, submission_dir: str, submission_name: str, config_file: str, metadata_file: str, fasta_file: Optional[str], gff_file: Optional[str], argparse_publication_info: dict[str, str], decrypt_key: str, table2asn: bool = False, test: bool = False, skip_validation: bool = False) -> None:
+	config_file_path, config_dict, metadata = prep(database=database, organism=organism, submission_dir=submission_dir, submission_name=submission_name, config_file=config_file, metadata_file=metadata_file, fasta_file=fasta_file, gff_file=gff_file, table2asn=table2asn, decrypt_key=decrypt_key, skip_validation=skip_validation, argparse_publication_info=argparse_publication_info, passwords_validation=True)
 	print("")
 	upload_log.create_submission_status_csv(database=database, metadata=metadata, submission_dir=os.path.join(submission_dir, submission_name, "submission_files"))
 	submission_type = tools.get_submission_type(test=test)
@@ -149,18 +152,24 @@ def main():
 		if args.genbank:
 			database += [args.genbank]
 		if len(database) == 0:
-			print("ERROR: Missing a required database selection. See USAGE below.", file=sys.stderr)
+			print("Error: Missing a required database selection. See USAGE below.", file=sys.stderr)
 			parser.print_help()
 			sys.exit(0)
 
 	if command in ["prep", "submit", "submission_status", "test_data"]:
 		submission_dir = os.path.abspath(args.submission_dir)
 
+	# Determine publication information
+	if command in ["prep", "submit"]:
+		argparse_publication_info = {"Project_Title": args.project_title, "Publication_Title": args.publication_title, "Publication_Status": args.publication_status,
+			"Journal_Title": args.journal_title, "Publication_Year": args.publication_year, "Publication_Volume": args.publication_volume,
+			"Publication_Issue": args.publication_issue, "Publication_Pages": args.publication_pages, "Publication_PubMed_ID": args.publication_pubmed_id}
+
 	# Execute the command
 	if command == "prep":
-		prep(organism=args.organism, database=database, submission_name=args.submission_name, submission_dir=submission_dir, config_file=args.config_file, metadata_file=args.metadata_file, fasta_file=args.fasta_file, gff_file=args.gff_file, table2asn=args.table2asn, decrypt_key=None, skip_validation=args.skip_validation, publication_title=args.publication_title, publication_status=args.publication_status)
+		prep(organism=args.organism, database=database, submission_name=args.submission_name, submission_dir=submission_dir, config_file=args.config_file, metadata_file=args.metadata_file, fasta_file=args.fasta_file, gff_file=args.gff_file, table2asn=args.table2asn, decrypt_key=None, skip_validation=args.skip_validation, argparse_publication_info=argparse_publication_info)
 	elif command == "submit":
-		submit(organism=args.organism, database=database, submission_name=args.submission_name, submission_dir=submission_dir, config_file=args.config_file, metadata_file=args.metadata_file, fasta_file=args.fasta_file, gff_file=args.gff_file, table2asn=args.table2asn, decrypt_key=args.key, test=args.test, skip_validation=args.skip_validation, publication_title=args.publication_title, publication_status=args.publication_status)
+		submit(organism=args.organism, database=database, submission_name=args.submission_name, submission_dir=submission_dir, config_file=args.config_file, metadata_file=args.metadata_file, fasta_file=args.fasta_file, gff_file=args.gff_file, table2asn=args.table2asn, decrypt_key=args.key, test=args.test, skip_validation=args.skip_validation, argparse_publication_info=argparse_publication_info)
 	elif command == "submission_status":
 		set_of_keys = set(args.key)
 		upload_log.update_submission_status(submission_dir=submission_dir, submission_name=args.submission_name, decrypt_key=set_of_keys)

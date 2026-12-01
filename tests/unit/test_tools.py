@@ -95,6 +95,7 @@ def _install_import_stubs() -> None:
     settings_stub.GENBANK_REGEX = r"^gb-sample_name$"
     settings_stub.GENBANK_REGEX_CMT = r"^gb-sample_name$|^cmt-"
     settings_stub.GENBANK_REGEX_SRC = r"^gb-sample_name$|^src-|^bioproject$|^organism$|^collection_date$"
+    settings_stub.GENBANK_PUBLICATION_STATUSES_NORMALIZED = {"unpublished": "Unpublished","in-press": "In-press", "published": "Published"}
     settings_stub.GENBANK_DEPRECATED_COLUMNS = [
         "src-Authority",
         "src-Biotype",
@@ -1131,6 +1132,7 @@ def test_get_metadata__validates_all_database_specific_schemas_with_expected_nam
     monkeypatch.setattr(tools.file_handler, "load_csv", Mock(return_value=metadata))
     monkeypatch.setattr(tools, "warn_deprecated_columns", Mock())
     monkeypatch.setattr(tools, "seqsender_schema", seqsender)
+    monkeypatch.setattr(tools, "deepcopy", lambda schema: schema)
 
     def fake_import_module(name: str):
         schema = DummySchema(name)
@@ -1213,6 +1215,7 @@ def test_get_metadata__schema_error_preserves_exact_database_schema_display_name
     monkeypatch.setattr(tools.file_handler, "load_csv", Mock(return_value=metadata))
     monkeypatch.setattr(tools, "warn_deprecated_columns", Mock())
     monkeypatch.setattr(tools, "seqsender_schema", seqsender)
+    monkeypatch.setattr(tools, "deepcopy", lambda schema: schema)
     imported_schemas: dict[str, NamedFailingSchema] = {}
 
     def fake_import_module(name: str):
@@ -1272,6 +1275,7 @@ def test_get_metadata__default_skip_validation_is_false_and_validates_seqsender(
     monkeypatch.setattr(tools.file_handler, "load_csv", Mock(return_value=metadata))
     monkeypatch.setattr(tools, "warn_deprecated_columns", Mock())
     monkeypatch.setattr(tools, "seqsender_schema", seqsender)
+    monkeypatch.setattr(tools, "deepcopy", lambda schema: schema)
 
     def fake_import_module(name: str):
         return SimpleNamespace(schema=sra_schema)
@@ -1333,6 +1337,7 @@ def test_get_metadata__skip_validation_loads_metadata_and_imports_needed_schemas
     monkeypatch.setattr(tools.file_handler, "load_csv", Mock(return_value=metadata))
     monkeypatch.setattr(tools, "warn_deprecated_columns", Mock())
     monkeypatch.setattr(tools, "seqsender_schema", DummySchema("seqsender"))
+    monkeypatch.setattr(tools, "deepcopy", lambda schema: schema)
 
     def fake_import_module(name: str) -> types.SimpleNamespace:
         imported.append(name)
@@ -1382,6 +1387,7 @@ def test_get_metadata__biosample_or_sra_requires_exact_bioproject_schema_update(
     monkeypatch.setattr(tools.file_handler, "load_csv", Mock(return_value=metadata))
     monkeypatch.setattr(tools, "warn_deprecated_columns", Mock())
     monkeypatch.setattr(tools, "seqsender_schema", seqsender)
+    monkeypatch.setattr(tools, "deepcopy", lambda schema: schema)
 
     def fake_import_module(name: str):
         return SimpleNamespace(schema=DummySchema(name))
@@ -1416,6 +1422,7 @@ def test_get_metadata__does_not_require_bioproject_update_without_biosample_or_s
     monkeypatch.setattr(tools.file_handler, "load_csv", Mock(return_value=metadata))
     monkeypatch.setattr(tools, "warn_deprecated_columns", Mock())
     monkeypatch.setattr(tools, "seqsender_schema", seqsender)
+    monkeypatch.setattr(tools, "deepcopy", lambda schema: schema)
 
     def fake_import_module(name: str):
         return SimpleNamespace(schema=DummySchema(name))
@@ -1445,6 +1452,8 @@ def test_get_metadata__validates_seqsender_and_database_specific_data(monkeypatc
     monkeypatch.setattr(tools.file_handler, "load_csv", Mock(return_value=metadata))
     monkeypatch.setattr(tools, "warn_deprecated_columns", Mock())
     monkeypatch.setattr(tools, "seqsender_schema", seqsender)
+    monkeypatch.setattr(tools, "deepcopy", lambda schema: schema)
+
     def fake_import_module(name):
         return SimpleNamespace(schema=sra)
 
@@ -1489,6 +1498,7 @@ def test_get_metadata__default_validation_passes_lazy_true_to_seqsender_and_data
     monkeypatch.setattr(tools.file_handler, "load_csv", Mock(return_value=metadata))
     monkeypatch.setattr(tools, "warn_deprecated_columns", Mock())
     monkeypatch.setattr(tools, "seqsender_schema", seqsender)
+    monkeypatch.setattr(tools, "deepcopy", lambda schema: schema)
 
     def fake_import_module(name: str):
         assert name == "config.sra.sra_schema"
@@ -1511,6 +1521,7 @@ def test_get_metadata__schema_error_pretty_prints_and_exits(monkeypatch: pytest.
     monkeypatch.setattr(tools.file_handler, "load_csv", Mock(return_value=metadata))
     monkeypatch.setattr(tools, "warn_deprecated_columns", Mock())
     monkeypatch.setattr(tools, "seqsender_schema", seqsender)
+    monkeypatch.setattr(tools, "deepcopy", lambda schema: schema)
     monkeypatch.setattr(tools, "pretty_print_pandera_errors", Mock())
 
     with pytest.raises(SystemExit) as exc:
